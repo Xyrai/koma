@@ -1887,3 +1887,188 @@ html.is-tauri .ink-nav .nav-inner {
   margin-right: 6px;
   vertical-align: middle;
 }
+
+/* ==================== SEARCH HEROICON ==================== */
+.search-ico {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--muted);
+  display: block;
+}
+.search-pill:focus-within .search-ico {
+  color: var(--ink);
+}
+
+/* ==================== SUMI INK DARK THEME (DEFAULT) & OLED BLACK ==================== */
+:root,
+html[data-theme="dark"] {
+  --paper: #111110;
+  --surface: #1a1a18;
+  --peach: #1a1715;
+  --peach-soft: rgba(231, 68, 45, 0.16);
+  --ink: #f3f1ea;
+  --ink-deep: #faf8f3;
+  --muted: #9a968c;
+  --muted-2: #b8b3a8;
+  --red: #e7442d;
+  --red-dark: #ff6e54;
+  --red-hover: #f2553d;
+  --border: #2a2926;
+  --border-chip: #302f2b;
+  --border-input: #33322d;
+  --cover-bg: #1e1d1a;
+  --pill-bg: #22211e;
+}
+
+html[data-theme="oled"] {
+  --paper: #080808;
+  --surface: #121211;
+  --peach: #12100f;
+  --peach-soft: rgba(231, 68, 45, 0.18);
+  --ink: #f5f3ec;
+  --ink-deep: #ffffff;
+  --muted: #8f8b82;
+  --muted-2: #b0aba0;
+  --red: #e7442d;
+  --red-dark: #ff6e54;
+  --red-hover: #f2553d;
+  --border: #201f1d;
+  --border-chip: #272623;
+  --border-input: #2b2a26;
+  --cover-bg: #151412;
+  --pill-bg: #191816;
+}
+
+html[data-theme="paper"] {
+  --paper: #f8f7f2;
+  --surface: #ffffff;
+  --peach: #ffe5c0;
+  --peach-soft: #ffede7;
+  --ink: #1b1b19;
+  --ink-deep: #191918;
+  --muted: #706f68;
+  --muted-2: #645f59;
+  --red: #e7442d;
+  --red-dark: #bd3521;
+  --red-hover: #de452e;
+  --border: #dcdad4;
+  --border-chip: #dcdad5;
+  --border-input: #deddd6;
+  --cover-bg: #e6e1d6;
+  --pill-bg: #f1efe9;
+}
+
+html:not([data-theme="paper"]) .lang-pill {
+  border-color: var(--border-chip);
+}
+html:not([data-theme="paper"]) .lang-pill:hover,
+html:not([data-theme="paper"]) .hist-btn:hover:not(:disabled) {
+  background: var(--peach-soft);
+  border-color: rgba(231, 68, 45, 0.55);
+  color: #ff806a;
+}
+html:not([data-theme="paper"]) .win-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+html:not([data-theme="paper"]) .hero-banner {
+  background: linear-gradient(125deg, #1b1816 0%, #241915 50%, #151412 100%);
+  border-color: var(--border);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.45);
+}
+html:not([data-theme="paper"]) .hero-panel {
+  border-color: #2b2926;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.52);
+}
+html:not([data-theme="paper"]) .hero-fade {
+  background: linear-gradient(90deg, #171513 8%, rgba(23, 21, 19, 0.94) 36%, rgba(23, 21, 19, 0.34) 64%, rgba(23, 21, 19, 0.04) 88%);
+}
+html:not([data-theme="paper"]) .pill-black {
+  background: #f5f3ec;
+  color: #141413;
+}
+html:not([data-theme="paper"]) .pill-black:hover {
+  background: var(--red);
+  color: #ffffff;
+}
+html:not([data-theme="paper"]) .pill-ghost {
+  border-color: rgba(243, 241, 234, 0.22);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink);
+}
+html:not([data-theme="paper"]) .pill-ghost:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(243, 241, 234, 0.45);
+}
+html:not([data-theme="paper"]) .search-pill:focus-within {
+  border-color: var(--red);
+}
+html:not([data-theme="paper"]) .chip:hover,
+html:not([data-theme="paper"]) .tool-select:hover {
+  background: #252420;
+  border-color: #3f3d38;
+}
+html:not([data-theme="paper"]) .chip.on {
+  background: #f3f1ea;
+  border-color: #f3f1ea;
+  color: #111110;
+}
+html:not([data-theme="paper"]) .tool-select option {
+  background: #1a1a18;
+  color: #f3f1ea;
+}
+html:not([data-theme="paper"]) .genre-pop,
+html:not([data-theme="paper"]) .modal-card {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+html:not([data-theme="paper"]) .genre-pop-head,
+html:not([data-theme="paper"]) .ch-row,
+html:not([data-theme="paper"]) .update-ledger-row,
+html:not([data-theme="paper"]) .offer-card,
+html:not([data-theme="paper"]) .store-card,
+html:not([data-theme="paper"]) .detail-sec {
+  border-color: var(--border);
+}
+html:not([data-theme="paper"]) .offer-card,
+html:not([data-theme="paper"]) .store-card,
+html:not([data-theme="paper"]) .modal-item,
+html:not([data-theme="paper"]) .edition-card {
+  background: var(--surface);
+}
+html:not([data-theme="paper"]) .offer-card.best {
+  background: rgba(231, 68, 45, 0.12);
+  border-color: rgba(231, 68, 45, 0.5);
+}
+html:not([data-theme="paper"]) .store-card:hover,
+html:not([data-theme="paper"]) .update-ledger-row:hover,
+html:not([data-theme="paper"]) .ch-row:hover {
+  background: #21201d;
+}
+html:not([data-theme="paper"]) .skeleton {
+  background: linear-gradient(110deg, #1b1a18 20%, #262521 48%, #1b1a18 76%);
+  background-size: 200% 100%;
+}
+html:not([data-theme="paper"]) .vol-cell {
+  border-color: var(--border-chip);
+}
+html:not([data-theme="paper"]) .vol-cell.owned {
+  background: var(--red);
+  border-color: var(--red);
+  color: #ffffff;
+}
+html:not([data-theme="paper"]) .vol-cell.owned:hover {
+  background: var(--red-hover);
+}
+html:not([data-theme="paper"]) .home-shell::-webkit-scrollbar {
+  width: 8px;
+}
+html:not([data-theme="paper"]) .home-shell::-webkit-scrollbar-thumb {
+  background: #2f2e2a;
+  border-radius: 4px;
+}
+html:not([data-theme="paper"]) .home-shell::-webkit-scrollbar-thumb:hover {
+  background: #44423c;
+}

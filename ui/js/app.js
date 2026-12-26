@@ -21,7 +21,8 @@
     nearbyRadiusKm: 10,
     readerMode: "strip", // "strip" | "single" | "double"
     readerDirection: "auto", // "auto" | "rtl" | "ltr"
-    readerTheme: "ink", // "ink" | "oled" | "paper"
+    uiTheme: "dark",     // "dark" | "oled" | "paper"
+    readerTheme: "ink",  // "ink" | "oled" | "paper"
     readerBrightness: 100, // 55..100
     readerZoom: 100,     // 70..140
     dataSaver: false,
@@ -143,6 +144,15 @@
     }[c]));
   }
 
+  function applyUiTheme() {
+    const t = appState.uiTheme || "dark";
+    document.documentElement.dataset.theme = t;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute("content", t === "paper" ? "#f8f7f2" : t === "oled" ? "#080808" : "#111110");
+    }
+  }
+
   function showToast(msg) {
     const el = document.getElementById("toast");
     if (!el) return;
@@ -237,6 +247,7 @@
       if (fh) fh.textContent = `Phone LAN Sync active: ${serverInfo.lanUrl}`;
     }
     updateNavCounts();
+    applyUiTheme();
     refreshOfflineDownloads();
     silentLoadNearbyMangaStores();
   }
@@ -1548,7 +1559,7 @@
       <div class="col-bar">
         <h2 class="col-h2">The collection</h2>
         <div class="search-pill">
-          <span style="color:var(--muted);font-size:14px;">&#128269;</span>
+          <svg class="search-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21l-4.35-4.35"/><circle cx="11" cy="11" r="7"/></svg>
           <input id="inp-search" type="text" value="${esc(filters.query)}" placeholder="Search by title" autocomplete="off" spellcheck="false" />
           ${filters.query ? `<button class="search-clear" id="btn-clear-search" type="button">&times;</button>` : ""}
         </div>
@@ -3041,6 +3052,7 @@
     const root = document.getElementById("modal-root");
     if (!root) return;
     const lanUrl = serverInfo?.lanUrl || location.origin;
+    const uiTheme = appState.uiTheme || "dark";
     const rMode = appState.readerMode || "strip";
     const rTheme = appState.readerTheme || "dark";
     const rDir = appState.readerDirection || "rtl";
@@ -3053,6 +3065,15 @@
         </div>
 
         <div style="display:flex;flex-direction:column;gap:18px;">
+          <div>
+            <div style="font:700 13px/1.2 var(--font-body);margin-bottom:8px;">App Theme</div>
+            <div class="chip-group">
+              ${[["dark", "Ink Dark"], ["oled", "OLED Black"], ["paper", "Warm Paper"]].map(([v, lbl]) => `
+                <button class="chip ${uiTheme === v ? "on" : ""}" data-set-uitheme="${v}" type="button">${lbl}</button>
+              `).join("")}
+            </div>
+          </div>
+
           <div>
             <div style="font:700 13px/1.2 var(--font-body);margin-bottom:8px;">Default Reading Mode</div>
             <div class="chip-group">
@@ -3099,6 +3120,12 @@
       </div>
     `;
     document.getElementById("sync-close")?.addEventListener("click", closeModal);
+    root.querySelectorAll("[data-set-uitheme]").forEach((b) => b.addEventListener("click", () => {
+      appState.uiTheme = b.dataset.setUitheme;
+      applyUiTheme();
+      persistState();
+      openSyncModal();
+    }));
     root.querySelectorAll("[data-set-rmode]").forEach((b) => b.addEventListener("click", () => {
       appState.readerMode = b.dataset.setRmode;
       persistState();
@@ -3328,6 +3355,7 @@
     };
     document.addEventListener("mousedown", scrubTarget, { capture: true });
     document.addEventListener("focusin", scrubTarget, { capture: true });
+    applyUiTheme();
     initChrome();
     await hydrateState();
     pushNav();
