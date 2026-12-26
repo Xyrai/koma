@@ -200,6 +200,47 @@ fn save_state(state: Value) -> Result<Value, String> {
     Ok(json!({ "ok": true }))
 }
 
+fn sanitize_backup_filename(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_' || *c == '.')
+        .collect();
+    if cleaned.is_empty() || !cleaned.ends_with(".json") {
+        "koma-backup.json".to_string()
+    } else {
+        cleaned
+    }
+}
+
+#[tauri::command]
+fn export_backup(payload: Value, filename: Option<String>) -> Result<Value, String> {
+    let dir = dirs::download_dir().unwrap_or_else(app_data_dir);
+    let _ = fs::create_dir_all(&dir);
+    let base_name = sanitize_backup_filename(filename.as_deref().unwrap_or("koma-backup.json"));
+    let mut target = dir.join(&base_name);
+    if target.exists() {
+        let stem = base_name.trim_end_matches(".json");
+        for idx in 2..=99 {
+            let cand = dir.join(format!("{stem}-{idx}.json"));
+            if !cand.exists() {
+                target = cand;
+                break;
+            }
+        }
+    }
+    let pretty = serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?;
+    fs::write(&target, pretty).map_err(|e| format!("Could not write backup file: {e}"))?;
+    let final_name = target
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or(base_name);
+    Ok(json!({
+        "ok": true,
+        "filename": final_name,
+        "path": target.to_string_lossy().to_string(),
+    }))
+}
+
 #[tauri::command]
 fn get_server_info() -> Value {
     mobile_server::get_server_info()
@@ -496,6 +537,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             load_state,
             save_state,
+            export_backup,
             get_server_info,
             search_manga,
             get_manga_chapters,

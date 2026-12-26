@@ -24,7 +24,8 @@
     uiTheme: "dark",     // "dark" | "oled" | "paper"
     readerTheme: "ink",  // "ink" | "oled" | "paper"
     readerBrightness: 100, // 55..100
-    readerZoom: 100,     // 70..140
+    readerZoom: 100,     // strip width zoom 60..220
+    pageZoom: 100,       // single/double page zoom 100..320
     dataSaver: false,
     preferredLang: "en",
   };
@@ -1154,6 +1155,65 @@
   }
 
   /* ==================== DARK CHAPTER READER (#191918) ==================== */
+  const readerPrefetchImages = new Map(); // proxiedSrc -> Image (bounded cache)
+  const chapterPagesCache = new Map();    // `${chapterId}:${saver}` -> string[] (bounded cache)
+  const chapterPrefetchInFlight = new Set();
+
+  function chapterCacheKey(chapterId, dataSaver) {
+    return `${chapterId}:${dataSaver ? "1" : "0"}`;
+  }
+
+  function cacheChapterPages(chapterId, dataSaver, pages) {
+    if (!chapterId || !Array.isArray(pages) || !pages.length) return;
+    const key = chapterCacheKey(chapterId, dataSaver);
+    if (chapterPagesCache.has(key)) chapterPagesCache.delete(key);
+    chapterPagesCache.set(key, pages);
+    while (chapterPagesCache.size > 6) {
+      const oldest = chapterPagesCache.keys().next().value;
+      chapterPagesCache.delete(oldest);
+    }
+  }
+
+  function prefetchImageUrl(rawUrl) {
+    const src = proxiedImg(rawUrl);
+    if (!src) return;
+    if (readerPrefetchImages.has(src)) return;
+    const im = new Image();
+    im.decoding = "async";
+    im.src = src;
+    readerPrefetchImages.set(src, im);
+    while (readerPrefetchImages.size > 36) {
+      const oldest = readerPrefetchImages.keys().next().value;
+      readerPrefetchImages.delete(oldest);
+    }
+  }
+
+  async function prefetchNextChapter() {
+    if (!reader.open || !Array.isArray(reader.chapters)) return;
+    const nextCh = reader.chapters[reader.chapterIdx + 1];
+    if (!nextCh || !nextCh.id || Number(nextCh.pages) <= 0) return;
+    const saver = Boolean(appState.dataSaver);
+    const key = chapterCacheKey(nextCh.id, saver);
+    const existing = chapterPagesCache.get(key);
+    if (existing) {
+      existing.slice(0, 3).forEach(prefetchImageUrl);
+      return;
+    }
+    if (chapterPrefetchInFlight.has(key)) return;
+    chapterPrefetchInFlight.add(key);
+    try {
+      const res = await apiGetPages(nextCh.id, saver);
+      if (res && res.ok && Array.isArray(res.pages) && res.pages.length) {
+        cacheChapterPages(nextCh.id, saver, res.pages);
+        res.pages.slice(0, 3).forEach(prefetchImageUrl);
+      }
+    } catch (_) {
+      // silent background prefetch
+    } finally {
+      chapterPrefetchInFlight.delete(key);
+    }
+  }
+
   async function openChapterReader(manga, chaptersList, chIdx, startPage = 0) {
     const ch = chaptersList[chIdx];
     if (!ch) return;
@@ -1161,26 +1221,40 @@
       showToast("This chapter has no in-app pages available on MangaDex.");
       return;
     }
+    const saver = Boolean(appState.dataSaver);
+    const cached = chapterPagesCache.get(chapterCacheKey(ch.id, saver));
+    const hasCached = Array.isArray(cached) && cached.length > 0;
+
     reader = {
       open: true,
       manga,
       chapters: chaptersList,
       chapterIdx: chIdx,
       chapter: ch,
-      pages: [],
-      loading: true,
+      pages: hasCached ? cached : [],
+      loading: !hasCached,
       error: "",
-      pageIdx: startPage,
+      pageIdx: hasCached ? Math.min(startPage, cached.length - 1) : startPage,
       hudHidden: false,
     };
     document.body.classList.add("in-reader");
     document.getElementById("reader").classList.remove("hidden");
     pushNav();
+
+    if (hasCached) {
+      recordHistory(manga, ch, reader.pageIdx, cached.length);
+      renderReader();
+      preloadAheadPages();
+      return;
+    }
+
     renderReader();
 
     try {
-      const res = await apiGetPages(ch.id, appState.dataSaver);
+      const res = await apiGetPages(ch.id, saver);
+      if (!reader.open || reader.chapter?.id !== ch.id) return;
       if (res && res.ok && Array.isArray(res.pages) && res.pages.length) {
+        cacheChapterPages(ch.id, saver, res.pages);
         reader.pages = res.pages;
         reader.pageIdx = Math.min(startPage, res.pages.length - 1);
         recordHistory(manga, ch, reader.pageIdx, res.pages.length);
@@ -1188,22 +1262,31 @@
         reader.error = (res && res.error) || "No readable pages found for this chapter.";
       }
     } catch (e) {
+      if (!reader.open || reader.chapter?.id !== ch.id) return;
       reader.error = String(e || "Failed to load chapter pages.");
     } finally {
-      reader.loading = false;
-      renderReader();
-      preloadAheadPages();
+      if (reader.open && reader.chapter?.id === ch.id) {
+        reader.loading = false;
+        renderReader();
+        preloadAheadPages();
+      }
     }
   }
 
   function preloadAheadPages() {
     if (!reader.open || !reader.pages.length) return;
-    for (let i = 1; i <= 3; i++) {
+    for (let i = 1; i <= 4; i++) {
       const idx = reader.pageIdx + i;
       if (idx < reader.pages.length) {
-        const im = new Image();
-        im.src = proxiedImg(reader.pages[idx]);
+        prefetchImageUrl(reader.pages[idx]);
       }
+    }
+    if (reader.pageIdx > 0) {
+      prefetchImageUrl(reader.pages[reader.pageIdx - 1]);
+    }
+    const remaining = reader.pages.length - 1 - reader.pageIdx;
+    if (remaining <= 4) {
+      prefetchNextChapter();
     }
   }
 
@@ -1254,6 +1337,128 @@
     preloadAheadPages();
   }
 
+  /* ---------- Reader zoom + drag-to-pan ---------- */
+  const STRIP_ZOOM_MIN = 60, STRIP_ZOOM_MAX = 220, PAGE_ZOOM_MIN = 100, PAGE_ZOOM_MAX = 320;
+  let readerDragMoved = false;
+
+  function clampNum(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  function currentReaderZoom() {
+    const mode = appState.readerMode || "strip";
+    return mode === "strip"
+      ? clampNum(Number(appState.readerZoom) || 100, STRIP_ZOOM_MIN, STRIP_ZOOM_MAX)
+      : clampNum(Number(appState.pageZoom) || 100, PAGE_ZOOM_MIN, PAGE_ZOOM_MAX);
+  }
+
+  function consumeReaderDrag() {
+    if (!readerDragMoved) return false;
+    readerDragMoved = false;
+    return true;
+  }
+
+  function applyReaderZoomDom() {
+    const vp = document.getElementById("reader-viewport");
+    if (!vp) return;
+    const mode = appState.readerMode || "strip";
+    const z = currentReaderZoom();
+    if (mode === "strip") {
+      vp.querySelectorAll(".reader-strip img").forEach((img) => { img.style.width = `${Math.round(8.6 * z)}px`; });
+    } else {
+      const stage = document.getElementById("reader-spread-stage");
+      if (stage) {
+        stage.style.setProperty("--pz", String(z / 100));
+        stage.classList.toggle("zoomed", z > 100);
+      }
+    }
+    vp.classList.toggle("zoomed", z > 100);
+    const lbl = document.getElementById("btn-r-zoom-reset");
+    if (lbl) lbl.textContent = `${z}%`;
+  }
+
+  function setReaderZoom(next, anchor) {
+    const mode = appState.readerMode || "strip";
+    const isStrip = mode === "strip";
+    const prev = currentReaderZoom();
+    const z = Math.round(clampNum(next, isStrip ? STRIP_ZOOM_MIN : PAGE_ZOOM_MIN, isStrip ? STRIP_ZOOM_MAX : PAGE_ZOOM_MAX));
+    if (z === prev) return;
+    const vp = document.getElementById("reader-viewport");
+    let ax = 0, ay = 0, rx = 0, ry = 0;
+    if (vp) {
+      const rect = vp.getBoundingClientRect();
+      ax = anchor ? anchor.x - rect.left : vp.clientWidth / 2;
+      ay = anchor ? anchor.y - rect.top : vp.clientHeight / 2;
+      rx = (vp.scrollLeft + ax) / Math.max(1, vp.scrollWidth);
+      ry = (vp.scrollTop + ay) / Math.max(1, vp.scrollHeight);
+    }
+    if (isStrip) appState.readerZoom = z; else appState.pageZoom = z;
+    applyReaderZoomDom();
+    if (vp) {
+      const prevBehavior = vp.style.scrollBehavior;
+      vp.style.scrollBehavior = "auto";
+      vp.scrollLeft = rx * vp.scrollWidth - ax;
+      vp.scrollTop = ry * vp.scrollHeight - ay;
+      vp.style.scrollBehavior = prevBehavior;
+    }
+    persistState();
+  }
+
+  function stepReaderZoom(dir, anchor) {
+    const z = currentReaderZoom();
+    const step = z >= 150 ? 20 : 10;
+    setReaderZoom(z + dir * step, anchor);
+  }
+
+  function resetReaderZoom() {
+    setReaderZoom(100);
+  }
+
+  function wireReaderPanAndZoom(vp) {
+    // Ctrl + wheel (and trackpad pinch) zooms around the cursor instead of zooming the whole window
+    vp.addEventListener("wheel", (e) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      stepReaderZoom(e.deltaY < 0 ? 1 : -1, { x: e.clientX, y: e.clientY });
+    }, { passive: false });
+
+    let pan = null;
+    vp.addEventListener("pointerdown", (e) => {
+      readerDragMoved = false;
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      if (e.target.closest("button, select, input, a")) return;
+      const rect = vp.getBoundingClientRect();
+      // Ignore presses on the native scrollbars
+      if (e.clientX - rect.left >= vp.clientWidth || e.clientY - rect.top >= vp.clientHeight) return;
+      e.preventDefault();
+      pan = { id: e.pointerId, x: e.clientX, y: e.clientY, sl: vp.scrollLeft, st: vp.scrollTop, active: false };
+    });
+    vp.addEventListener("pointermove", (e) => {
+      if (!pan || e.pointerId !== pan.id) return;
+      const dx = e.clientX - pan.x;
+      const dy = e.clientY - pan.y;
+      if (!pan.active) {
+        if (Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
+        pan.active = true;
+        readerDragMoved = true;
+        vp.classList.add("panning");
+        vp.style.scrollBehavior = "auto";
+        try { vp.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+      vp.scrollLeft = pan.sl - dx;
+      vp.scrollTop = pan.st - dy;
+    });
+    const endPan = (e) => {
+      if (!pan || (e && e.pointerId !== pan.id)) return;
+      if (pan.active) {
+        vp.classList.remove("panning");
+        vp.style.scrollBehavior = "";
+        try { vp.releasePointerCapture(pan.id); } catch (_) {}
+      }
+      pan = null;
+    };
+    vp.addEventListener("pointerup", endPan);
+    vp.addEventListener("pointercancel", endPan);
+  }
+
   function renderReader() {
     const rEl = document.getElementById("reader");
     if (!rEl || !reader.open) return;
@@ -1265,7 +1470,9 @@
     rEl.classList.toggle("theme-paper", theme === "paper");
     const ch = reader.chapter;
     const mode = appState.readerMode || "strip";
-    const zoom = Number(appState.readerZoom || 100);
+    const zoom = clampNum(Number(appState.readerZoom) || 100, STRIP_ZOOM_MIN, STRIP_ZOOM_MAX);
+    const pageZoom = clampNum(Number(appState.pageZoom) || 100, PAGE_ZOOM_MIN, PAGE_ZOOM_MAX);
+    const activeZoom = mode === "strip" ? zoom : pageZoom;
     const hasPrev = reader.chapterIdx > 0;
     const hasNext = reader.chapterIdx < reader.chapters.length - 1;
     const imgFilter = bright < 100 ? `filter:brightness(${bright}%);` : "";
@@ -1280,7 +1487,7 @@
         : mode === "strip"
           ? `<div class="reader-strip">
               ${reader.pages.map((u, idx) => `
-                <img src="${esc(proxiedImg(u))}" data-page-idx="${idx}" alt="Page ${idx + 1}" loading="${idx < 4 ? "eager" : "lazy"}" style="width:${Math.round(8.6 * zoom)}px;${imgFilter}" onerror="if(!this.dataset.retried){this.dataset.retried='1';this.src=this.src+'&retry=1';}" />
+                <img src="${esc(proxiedImg(u))}" data-page-idx="${idx}" alt="Page ${idx + 1}" draggable="false" loading="${idx < 4 ? "eager" : "lazy"}" style="width:${Math.round(8.6 * zoom)}px;${imgFilter}" onerror="if(!this.dataset.retried){this.dataset.retried='1';this.src=this.src+'&retry=1';}" />
               `).join("")}
             </div>
             <div class="reader-end-bar">
@@ -1290,9 +1497,9 @@
                 <button class="r-btn red" id="btn-end-next" type="button" ${hasNext ? "" : "disabled"}>One more chapter &rarr;</button>
               </div>
             </div>`
-          : `<div class="reader-spread ${mode === "double" ? "double" : ""} ${rtl ? "rtl" : ""}" id="reader-spread-stage">
-              <img src="${esc(proxiedImg(reader.pages[reader.pageIdx]))}" alt="Page ${reader.pageIdx + 1}" style="${imgFilter}" onerror="if(!this.dataset.retried){this.dataset.retried='1';this.src=this.src+'&retry=1';}" />
-              ${mode === "double" && reader.pages[reader.pageIdx + 1] ? `<img src="${esc(proxiedImg(reader.pages[reader.pageIdx + 1]))}" alt="Page ${reader.pageIdx + 2}" style="${imgFilter}" onerror="if(!this.dataset.retried){this.dataset.retried='1';this.src=this.src+'&retry=1';}" />` : ""}
+          : `<div class="reader-spread ${mode === "double" ? "double" : ""} ${rtl ? "rtl" : ""} ${pageZoom > 100 ? "zoomed" : ""}" id="reader-spread-stage" style="--pz:${pageZoom / 100};">
+              <img src="${esc(proxiedImg(reader.pages[reader.pageIdx]))}" alt="Page ${reader.pageIdx + 1}" draggable="false" style="${imgFilter}" onerror="if(!this.dataset.retried){this.dataset.retried='1';this.src=this.src+'&retry=1';}" />
+              ${mode === "double" && reader.pages[reader.pageIdx + 1] ? `<img src="${esc(proxiedImg(reader.pages[reader.pageIdx + 1]))}" alt="Page ${reader.pageIdx + 2}" draggable="false" style="${imgFilter}" onerror="if(!this.dataset.retried){this.dataset.retried='1';this.src=this.src+'&retry=1';}" />` : ""}
             </div>`;
 
     rEl.innerHTML = `
@@ -1317,11 +1524,15 @@
             <option value="double" ${mode === "double" ? "selected" : ""}>Double Spread</option>
           </select>
           ${mode !== "strip" ? `<button class="r-btn" id="btn-r-dir" type="button" title="Toggle Japanese Right-to-Left / Left-to-Right">${rtl ? "RTL" : "LTR"}</button>` : ""}
-          ${mode === "strip" ? `
-            <select class="r-select" id="sel-r-zoom" title="Page Width">
-              ${[70, 85, 100, 115, 130].map((z) => `<option value="${z}" ${zoom === z ? "selected" : ""}>${z}%</option>`).join("")}
-            </select>
-          ` : ""}
+          <span class="r-zoom" role="group" aria-label="Zoom">
+            <button class="r-btn r-icon" id="btn-r-zoom-out" type="button" title="Zoom out (-)" aria-label="Zoom out">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M7.5 10.5h6"/></svg>
+            </button>
+            <button class="r-btn r-zoom-val" id="btn-r-zoom-reset" type="button" title="Reset zoom (0)">${activeZoom}%</button>
+            <button class="r-btn r-icon" id="btn-r-zoom-in" type="button" title="Zoom in (+ or Ctrl + scroll)" aria-label="Zoom in">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M7.5 10.5h6M10.5 7.5v6"/></svg>
+            </button>
+          </span>
           <select class="r-select" id="sel-r-theme" title="Reader Theme">
             <option value="ink" ${theme === "ink" ? "selected" : ""}>Dark Ink</option>
             <option value="oled" ${theme === "oled" ? "selected" : ""}>OLED Black</option>
@@ -1335,7 +1546,7 @@
         </div>
       </header>
 
-      <div class="reader-viewport" id="reader-viewport" tabindex="0">
+      <div class="reader-viewport ${activeZoom > 100 ? "zoomed" : ""}" id="reader-viewport" tabindex="0">
         ${pageHtml}
       </div>
 
@@ -1411,12 +1622,10 @@
       persistState();
       renderReader();
     });
-    document.getElementById("sel-r-zoom")?.addEventListener("change", (e) => {
-      e.target.blur();
-      appState.readerZoom = Number(e.target.value);
-      persistState();
-      renderReader();
-    });
+    document.getElementById("btn-r-zoom-in")?.addEventListener("click", (e) => { e.stopPropagation(); stepReaderZoom(1); });
+    document.getElementById("btn-r-zoom-out")?.addEventListener("click", (e) => { e.stopPropagation(); stepReaderZoom(-1); });
+    document.getElementById("btn-r-zoom-reset")?.addEventListener("click", (e) => { e.stopPropagation(); resetReaderZoom(); });
+    rEl.addEventListener("dragstart", (e) => e.preventDefault());
     document.getElementById("btn-r-saver")?.addEventListener("click", () => {
       appState.dataSaver = !appState.dataSaver;
       persistState();
@@ -1427,6 +1636,7 @@
     const vp = document.getElementById("reader-viewport");
     if (vp) {
       vp.focus({ preventScroll: true });
+      wireReaderPanAndZoom(vp);
       if (mode === "strip") {
         let trackT = null;
         vp.addEventListener("scroll", () => {
@@ -1445,10 +1655,14 @@
               const pill = document.getElementById("reader-page-pill");
               if (pill) pill.textContent = `${offlineMap[ch.id] ? "Offline · " : ""}Ch. ${ch.chapter || "1"} · ${cur + 1} / ${reader.pages.length}`;
               recordHistory(reader.manga, ch, cur, reader.pages.length);
+              preloadAheadPages();
+            } else if (vp.scrollHeight > 0 && (vp.scrollTop + vp.clientHeight) / vp.scrollHeight >= 0.72) {
+              prefetchNextChapter();
             }
           }, 180);
         });
         vp.addEventListener("click", (e) => {
+          if (consumeReaderDrag()) return;
           if (e.target.closest("button, select")) return;
           reader.hudHidden = !reader.hudHidden;
           rEl.classList.toggle("hud-hidden", reader.hudHidden);
@@ -1457,6 +1671,7 @@
         const spread = document.getElementById("reader-spread-stage");
         if (spread) {
           spread.addEventListener("click", (e) => {
+            if (consumeReaderDrag()) return;
             const rect = spread.getBoundingClientRect();
             const relX = (e.clientX - rect.left) / rect.width;
             if (relX < 0.32) readerTurnPage(rtl ? 1 : -1);
@@ -3048,14 +3263,149 @@
     }));
   }
 
+  function normalizeReaderTheme(raw) {
+    if (raw === "oled") return "oled";
+    if (raw === "paper" || raw === "warm") return "paper";
+    return "ink";
+  }
+
+  async function exportLibraryBackup() {
+    const today = new Date().toISOString().slice(0, 10);
+    const filename = `koma-backup-${today}.json`;
+    const payload = {
+      app: "koma",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      state: appState,
+    };
+    if (invoke) {
+      try {
+        const res = await invoke("export_backup", { payload, filename });
+        if (res && res.ok) {
+          const savedName = res.filename || filename;
+          showToast(`Backup saved to Downloads/${savedName}`);
+          const note = document.getElementById("backup-status-note");
+          if (note) note.textContent = `Saved to Downloads/${savedName}`;
+          return;
+        }
+      } catch (e) {
+        showToast("Backup export failed: " + String(e));
+        return;
+      }
+    }
+    try {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showToast(`Downloaded ${filename}`);
+    } catch (e) {
+      showToast("Backup download failed: " + String(e));
+    }
+  }
+
+  function importLibraryBackupText(rawText) {
+    let parsed;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch (_) {
+      showToast("Invalid JSON file.");
+      return;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      showToast("Backup file format not recognized.");
+      return;
+    }
+    const candidate = (parsed.state && typeof parsed.state === "object" && !Array.isArray(parsed.state))
+      ? parsed.state
+      : parsed;
+
+    const knownKeys = ["saved", "history", "readChapters", "physicalShelf", "upcomingWatchlist"];
+    const hasAnyKnown = knownKeys.some((k) => Object.prototype.hasOwnProperty.call(candidate, k));
+    if (!hasAnyKnown) {
+      showToast("File does not contain a Koma library backup.");
+      return;
+    }
+
+    const next = JSON.parse(JSON.stringify(DEFAULT_STATE));
+    if (candidate.saved && typeof candidate.saved === "object" && !Array.isArray(candidate.saved)) {
+      next.saved = candidate.saved;
+    }
+    if (Array.isArray(candidate.history)) {
+      next.history = candidate.history.slice(0, 120);
+    }
+    if (candidate.readChapters && typeof candidate.readChapters === "object" && !Array.isArray(candidate.readChapters)) {
+      next.readChapters = candidate.readChapters;
+    }
+    if (candidate.physicalShelf && typeof candidate.physicalShelf === "object" && !Array.isArray(candidate.physicalShelf)) {
+      next.physicalShelf = candidate.physicalShelf;
+    }
+    if (candidate.upcomingWatchlist && typeof candidate.upcomingWatchlist === "object" && !Array.isArray(candidate.upcomingWatchlist)) {
+      next.upcomingWatchlist = candidate.upcomingWatchlist;
+    }
+    if (typeof candidate.nearbyCity === "string" && candidate.nearbyCity.trim()) {
+      next.nearbyCity = candidate.nearbyCity.trim();
+    }
+    if (Number.isFinite(Number(candidate.nearbyRadiusKm))) {
+      next.nearbyRadiusKm = Math.max(2, Math.min(100, Number(candidate.nearbyRadiusKm)));
+    }
+    if (["strip", "single", "double"].includes(candidate.readerMode)) {
+      next.readerMode = candidate.readerMode;
+    }
+    if (["auto", "rtl", "ltr"].includes(candidate.readerDirection)) {
+      next.readerDirection = candidate.readerDirection;
+    }
+    if (["dark", "oled", "paper"].includes(candidate.uiTheme)) {
+      next.uiTheme = candidate.uiTheme;
+    }
+    if (typeof candidate.readerTheme === "string") {
+      next.readerTheme = normalizeReaderTheme(candidate.readerTheme);
+    }
+    if (Number.isFinite(Number(candidate.readerBrightness))) {
+      next.readerBrightness = Math.max(55, Math.min(100, Number(candidate.readerBrightness)));
+    }
+    if (Number.isFinite(Number(candidate.readerZoom))) {
+      next.readerZoom = Math.max(60, Math.min(220, Number(candidate.readerZoom)));
+    }
+    if (Number.isFinite(Number(candidate.pageZoom))) {
+      next.pageZoom = Math.max(100, Math.min(320, Number(candidate.pageZoom)));
+    }
+    if (typeof candidate.dataSaver === "boolean") {
+      next.dataSaver = candidate.dataSaver;
+    }
+    if (typeof candidate.preferredLang === "string" && candidate.preferredLang.trim()) {
+      next.preferredLang = candidate.preferredLang.trim();
+    }
+
+    appState = next;
+    applyUiTheme();
+    persistState();
+    updateNavCounts();
+    renderMain();
+    openSyncModal();
+
+    const savedCnt = Object.keys(appState.saved || {}).length;
+    const histCnt = (appState.history || []).length;
+    const shelfCnt = Object.keys(appState.physicalShelf || {}).length;
+    showToast(`Restored ${savedCnt} saved, ${histCnt} history, ${shelfCnt} shelf items.`);
+  }
+
   function openSyncModal() {
     const root = document.getElementById("modal-root");
     if (!root) return;
     const lanUrl = serverInfo?.lanUrl || location.origin;
     const uiTheme = appState.uiTheme || "dark";
     const rMode = appState.readerMode || "strip";
-    const rTheme = appState.readerTheme || "dark";
-    const rDir = appState.readerDirection || "rtl";
+    const rTheme = normalizeReaderTheme(appState.readerTheme);
+    const rDir = appState.readerDirection || "auto";
+    const savedCount = Object.keys(appState.saved || {}).length;
+    const historyCount = (appState.history || []).length;
+    const shelfCount = Object.keys(appState.physicalShelf || {}).length;
     root.classList.remove("hidden");
     root.innerHTML = `
       <div class="modal-card" style="padding:26px;max-height:84vh;overflow-y:auto;" role="dialog" aria-label="Settings">
@@ -3086,7 +3436,7 @@
           <div>
             <div style="font:700 13px/1.2 var(--font-body);margin-bottom:8px;">Reader Theme</div>
             <div class="chip-group">
-              ${[["dark", "Dark Ink"], ["oled", "OLED Black"], ["warm", "Warm Paper"]].map(([v, lbl]) => `
+              ${[["ink", "Dark Ink"], ["oled", "OLED Black"], ["paper", "Warm Paper"]].map(([v, lbl]) => `
                 <button class="chip ${rTheme === v ? "on" : ""}" data-set-rtheme="${v}" type="button">${lbl}</button>
               `).join("")}
             </div>
@@ -3095,10 +3445,28 @@
           <div>
             <div style="font:700 13px/1.2 var(--font-body);margin-bottom:8px;">Reading Direction &amp; Quality</div>
             <div class="chip-group">
+              <button class="chip ${rDir === "auto" ? "on" : ""}" data-set-rdir="auto" type="button">Auto</button>
               <button class="chip ${rDir === "rtl" ? "on" : ""}" data-set-rdir="rtl" type="button">RTL (Manga)</button>
               <button class="chip ${rDir === "ltr" ? "on" : ""}" data-set-rdir="ltr" type="button">LTR (Manhwa)</button>
               <button class="chip ${appState.dataSaver ? "on" : ""}" id="btn-set-saver" type="button">Data Saver: ${appState.dataSaver ? "ON" : "OFF"}</button>
             </div>
+          </div>
+
+          <div style="border-top:1px solid var(--border);padding-top:16px;">
+            <div style="font:700 14px/1.2 var(--font-display);margin-bottom:4px;">Library Backup</div>
+            <p style="font-size:12.5px;color:var(--muted-2);margin-bottom:10px;">${savedCount} saved · ${historyCount} history · ${shelfCount} print shelf items. Export or restore as JSON.</p>
+            <div class="chip-group" style="gap:8px;">
+              <button class="chip" id="btn-backup-export" type="button" style="display:inline-flex;align-items:center;gap:6px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>Export JSON</span>
+              </button>
+              <button class="chip" id="btn-backup-import" type="button" style="display:inline-flex;align-items:center;gap:6px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <span>Import JSON</span>
+              </button>
+              <input id="inp-backup-file" type="file" accept=".json,application/json" style="display:none;" />
+            </div>
+            <div id="backup-status-note" style="font-size:11.5px;color:var(--muted);margin-top:6px;"></div>
           </div>
 
           <div style="border-top:1px solid var(--border);padding-top:16px;">
@@ -3114,12 +3482,26 @@
             <span><strong>Ctrl+K</strong> Quick Search</span>
             <span><strong>Arrows</strong> Turn Pages</span>
             <span><strong>M</strong> Reader Mode</span>
+            <span><strong>+ / - / 0</strong> Zoom</span>
+            <span><strong>Ctrl + Scroll</strong> Zoom at cursor</span>
             <span><strong>F</strong> Fullscreen</span>
           </div>
         </div>
       </div>
     `;
     document.getElementById("sync-close")?.addEventListener("click", closeModal);
+    document.getElementById("btn-backup-export")?.addEventListener("click", exportLibraryBackup);
+    const fileInp = document.getElementById("inp-backup-file");
+    document.getElementById("btn-backup-import")?.addEventListener("click", () => fileInp?.click());
+    fileInp?.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const fr = new FileReader();
+      fr.onload = () => importLibraryBackupText(String(fr.result || ""));
+      fr.onerror = () => showToast("Could not read selected file.");
+      fr.readAsText(file);
+      e.target.value = "";
+    });
     root.querySelectorAll("[data-set-uitheme]").forEach((b) => b.addEventListener("click", () => {
       appState.uiTheme = b.dataset.setUitheme;
       applyUiTheme();
@@ -3284,11 +3666,21 @@
         if (openManga) { openManga = null; updateNavActive(); pushNav(); renderMain(); return; }
       }
 
+      if (reader.open && (e.ctrlKey || e.metaKey) && ["=", "+", "-", "_", "0"].includes(e.key)) {
+        e.preventDefault();
+        if (e.key === "0") resetReaderZoom();
+        else stepReaderZoom(e.key === "-" || e.key === "_" ? -1 : 1);
+        return;
+      }
+
       if (document.activeElement && ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
 
       if (reader.open) {
         const mode = appState.readerMode || "strip";
         const vp = document.getElementById("reader-viewport");
+        if (e.key === "+" || e.key === "=") { e.preventDefault(); stepReaderZoom(1); return; }
+        if (e.key === "-" || e.key === "_") { e.preventDefault(); stepReaderZoom(-1); return; }
+        if (e.key === "0") { e.preventDefault(); resetReaderZoom(); return; }
         if (e.shiftKey && e.key === "ArrowRight") { e.preventDefault(); readerGoChapter(1); return; }
         if (e.shiftKey && e.key === "ArrowLeft") { e.preventDefault(); readerGoChapter(-1); return; }
         if (e.key === "ArrowDown" || e.key === "PageDown" || e.key === " ") {

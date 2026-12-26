@@ -916,16 +916,58 @@ html.is-tauri .ink-nav .nav-inner {
   overflow-x: hidden;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: safe center;
   padding: 18px 12px 72px;
   scroll-behavior: smooth;
+  outline: none;
 }
+.reader-viewport:focus,
+.reader-viewport:focus-visible { outline: none; }
+.reader-viewport.zoomed { overflow-x: auto; cursor: grab; }
+.reader-viewport.panning,
+.reader-viewport.panning * { cursor: grabbing !important; }
+
+/* Reading surface never selects, highlights, or drags pages */
+#reader,
+#reader * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#reader img {
+  -webkit-user-drag: none;
+  pointer-events: auto;
+}
+#reader ::selection { background: transparent; }
+
+.r-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.r-btn.r-icon {
+  width: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.r-btn.r-zoom-val {
+  min-width: 52px;
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+
 .reader-strip {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: safe center;
   gap: 6px;
   width: 100%;
+}
+.reader-viewport.zoomed .reader-strip {
+  width: max-content;
+  min-width: 100%;
 }
 .reader-strip img {
   max-width: 100%;
@@ -934,10 +976,11 @@ html.is-tauri .ink-nav .nav-inner {
   background: #242423;
   min-height: 220px;
 }
+.reader-viewport.zoomed .reader-strip img { max-width: none; }
 .reader-spread {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 6px;
   min-height: calc(100vh - 110px);
   width: 100%;
@@ -952,6 +995,19 @@ html.is-tauri .ink-nav .nav-inner {
 }
 .reader-spread.double img { max-width: 49%; }
 .reader-spread.double.rtl { flex-direction: row-reverse; }
+.reader-spread.zoomed {
+  width: max-content;
+  min-width: 100%;
+  align-items: safe center;
+}
+.reader-spread.zoomed img,
+.reader-spread.double.zoomed img {
+  max-width: none;
+  max-height: none;
+  width: auto;
+  height: calc((100vh - 95px) * var(--pz, 1));
+  cursor: grab;
+}
 
 .reader-shell.theme-oled { background: #000000; }
 .reader-shell.theme-oled .reader-tools { background: rgba(0, 0, 0, 0.96); }
