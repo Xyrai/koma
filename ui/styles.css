@@ -2047,9 +2047,39 @@ html:not([data-theme="paper"]) .update-ledger-row:hover,
 html:not([data-theme="paper"]) .ch-row:hover {
   background: #21201d;
 }
-html:not([data-theme="paper"]) .skeleton {
-  background: linear-gradient(110deg, #1b1a18 20%, #262521 48%, #1b1a18 76%);
+html:not([data-theme="paper"]) .skeleton,
+html:not([data-theme="paper"]) .skeleton-cover {
+  background: linear-gradient(110deg, #1b1a18 20%, #272622 48%, #1b1a18 76%);
   background-size: 200% 100%;
+}
+html:not([data-theme="paper"]) .skeleton-line {
+  background: #23221f;
+}
+html:not([data-theme="paper"]) .ink-footer,
+html:not([data-theme="paper"]) .cmdk-head {
+  border-color: var(--border);
+}
+html:not([data-theme="paper"]) .edition-cover-fallback {
+  background: linear-gradient(155deg, #21201d 0%, #171614 100%);
+}
+html:not([data-theme="paper"]) .chapter-line:hover,
+html:not([data-theme="paper"]) .ledger-row:hover,
+html:not([data-theme="paper"]) .ch-dl-btn:hover {
+  background: #22211e;
+}
+html:not([data-theme="paper"]) .chapter-line.current-ch,
+html:not([data-theme="paper"]) .ledger-row.cheapest {
+  background: rgba(231, 68, 45, 0.14);
+}
+html:not([data-theme="paper"]) .btn-xs.dark {
+  background: #f3f1ea;
+  color: #111110;
+  border-color: #f3f1ea;
+}
+html:not([data-theme="paper"]) .btn-xs.dark:hover {
+  background: var(--red);
+  color: #ffffff;
+  border-color: var(--red);
 }
 html:not([data-theme="paper"]) .vol-cell {
   border-color: var(--border-chip);
