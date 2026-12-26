@@ -2056,8 +2056,33 @@ html:not([data-theme="paper"]) .skeleton-line {
   background: #23221f;
 }
 html:not([data-theme="paper"]) .ink-footer,
-html:not([data-theme="paper"]) .cmdk-head {
+html:not([data-theme="paper"]) .cmdk-head,
+html:not([data-theme="paper"]) .cmdk-foot,
+html:not([data-theme="paper"]) .ch-inline-filter,
+html:not([data-theme="paper"]) .ch-row-wrap,
+html:not([data-theme="paper"]) .offer-ledger,
+html:not([data-theme="paper"]) .ledger-row,
+html:not([data-theme="paper"]) .ledger-buy-btn,
+html:not([data-theme="paper"]) .offer-row,
+html:not([data-theme="paper"]) .store-card.spec,
+html:not([data-theme="paper"]) .chapter-line,
+html:not([data-theme="paper"]) .chapter-group-head,
+html:not([data-theme="paper"]) .detail-tabs,
+html:not([data-theme="paper"]) .detail-header {
   border-color: var(--border);
+}
+html:not([data-theme="paper"]) .offer-row,
+html:not([data-theme="paper"]) .store-card.spec {
+  background: var(--surface);
+}
+html:not([data-theme="paper"]) .offer-row.cheapest {
+  background: rgba(231, 68, 45, 0.14);
+  border-color: rgba(231, 68, 45, 0.45);
+}
+html:not([data-theme="paper"]) .ledger-buy-btn:hover {
+  background: #f3f1ea;
+  border-color: #f3f1ea;
+  color: #111110;
 }
 html:not([data-theme="paper"]) .edition-cover-fallback {
   background: linear-gradient(155deg, #21201d 0%, #171614 100%);
