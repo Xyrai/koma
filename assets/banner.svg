@@ -1,0 +1,107 @@
+<svg width="960" height="260" viewBox="0 0 960 260" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="paperBg" x1="0" y1="0" x2="960" y2="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f9f8f3"/>
+      <stop offset="100%" stop-color="#f1efe7"/>
+    </linearGradient>
+    <clipPath id="cardClip">
+      <rect x="2" y="2" width="956" height="256" rx="14"/>
+    </clipPath>
+    <style>
+      @keyframes floatPanel {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-4px); }
+      }
+      @keyframes readSweep {
+        0% { width: 36px; }
+        50% { width: 176px; }
+        100% { width: 36px; }
+      }
+      @keyframes pulseDot {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.35; }
+      }
+      @keyframes slideTag {
+        0%, 100% { transform: translateX(0px); }
+        50% { transform: translateX(6px); }
+      }
+      .p-float { animation: floatPanel 5s ease-in-out infinite; }
+      .p-float-slow { animation: floatPanel 6.5s ease-in-out infinite 0.8s; }
+      .read-bar { animation: readSweep 6s ease-in-out infinite; }
+      .live-dot { animation: pulseDot 2.2s ease-in-out infinite; }
+      .tag-slide { animation: slideTag 4.5s ease-in-out infinite; }
+    </style>
+  </defs>
+
+  <g clip-path="url(#cardClip)">
+    <rect x="2" y="2" width="956" height="256" rx="14" fill="url(#paperBg)" stroke="#dedad0" stroke-width="2"/>
+
+    <!-- Subtle editorial grid rules -->
+    <line x1="2" y1="54" x2="958" y2="54" stroke="#e4e0d5" stroke-width="1"/>
+    <line x1="590" y1="54" x2="590" y2="258" stroke="#e4e0d5" stroke-width="1"/>
+
+    <!-- Top editorial header bar -->
+    <text x="34" y="34" font-family="Georgia, 'Times New Roman', serif" font-size="13" font-weight="700" letter-spacing="2.4" fill="#191918">KOMA</text>
+    <text x="108" y="34" font-family="'Segoe UI', Arial, sans-serif" font-size="11" letter-spacing="1.4" fill="#7c7970">VOL. 01 / READER &amp; PRINT EDITIONS</text>
+    <circle class="live-dot" cx="848" cy="29" r="4" fill="#e7442d"/>
+    <text x="860" y="33" font-family="'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="1.2" fill="#57544d">IN-APP READER</text>
+
+    <!-- Left hero lockup -->
+    <g transform="translate(34, 84)">
+      <!-- Koma manga panel mark -->
+      <rect x="0" y="0" width="84" height="84" rx="19" fill="#191918"/>
+      <rect x="14" y="14" width="32" height="26" rx="4.5" fill="#e7442d"/>
+      <rect x="52" y="14" width="18" height="26" rx="4.5" fill="#f8f7f2"/>
+      <rect x="14" y="46" width="56" height="24" rx="4.5" fill="#f8f7f2"/>
+
+      <text x="108" y="36" font-family="Georgia, 'Times New Roman', serif" font-size="40" font-weight="700" fill="#191918">Koma</text>
+      <text x="108" y="64" font-family="'Segoe UI', Arial, sans-serif" font-size="14" fill="#545149">Read chapters cleanly. Track drops. Compare print prices.</text>
+
+      <!-- Animated reading progress indicator -->
+      <g transform="translate(108, 86)">
+        <rect x="0" y="0" width="210" height="6" rx="3" fill="#e3dfd4"/>
+        <rect class="read-bar" x="0" y="0" width="84" height="6" rx="3" fill="#e7442d"/>
+        <text x="224" y="6" font-family="Consolas, monospace" font-size="10.5" fill="#747066">CH. 142 · PAGE 18/24</text>
+      </g>
+    </g>
+
+    <!-- Bottom editorial pills -->
+    <g transform="translate(34, 206)" font-family="'Segoe UI', Arial, sans-serif" font-size="11" font-weight="600">
+      <rect x="0" y="0" width="112" height="26" rx="13" fill="#191918"/>
+      <text x="56" y="17" text-anchor="middle" fill="#f8f7f2">Manga &amp; Manhwa</text>
+
+      <rect x="122" y="0" width="118" height="26" rx="13" fill="#ffffff" stroke="#d5d0c4" stroke-width="1"/>
+      <text x="181" y="17" text-anchor="middle" fill="#2c2b28">Upcoming Radar</text>
+
+      <rect x="250" y="0" width="128" height="26" rx="13" fill="#ffffff" stroke="#d5d0c4" stroke-width="1"/>
+      <text x="314" y="17" text-anchor="middle" fill="#2c2b28">Print &amp; Box Sets</text>
+
+      <rect x="388" y="0" width="96" height="26" rx="13" fill="#ffffff" stroke="#d5d0c4" stroke-width="1"/>
+      <text x="436" y="17" text-anchor="middle" fill="#2c2b28">Phone Sync</text>
+    </g>
+
+    <!-- Right animated manga panel preview -->
+    <g transform="translate(618, 76)">
+      <g class="p-float">
+        <rect x="0" y="0" width="150" height="162" rx="8" fill="#191918"/>
+        <rect x="10" y="10" width="130" height="66" rx="4" fill="#e7442d"/>
+        <rect x="10" y="84" width="60" height="68" rx="4" fill="#f8f7f2"/>
+        <rect x="78" y="84" width="62" height="68" rx="4" fill="#2a2a28" stroke="#45443f" stroke-width="1"/>
+        <line x1="22" y1="26" x2="96" y2="26" stroke="#ffffff" stroke-opacity="0.65" stroke-width="3" stroke-linecap="round"/>
+        <line x1="22" y1="39" x2="72" y2="39" stroke="#ffffff" stroke-opacity="0.4" stroke-width="3" stroke-linecap="round"/>
+      </g>
+
+      <g class="p-float-slow" transform="translate(166, 10)">
+        <rect x="0" y="0" width="144" height="64" rx="8" fill="#ffffff" stroke="#dcd7ca" stroke-width="1.2"/>
+        <text x="14" y="23" font-family="'Segoe UI', Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="0.8" fill="#827e74">PRINT EDITION</text>
+        <text x="14" y="45" font-family="Georgia, serif" font-size="17" font-weight="700" fill="#191918">Vol. 1 - 5 Haul</text>
+
+        <g class="tag-slide" transform="translate(0, 78)">
+          <rect x="0" y="0" width="144" height="64" rx="8" fill="#191918"/>
+          <text x="14" y="23" font-family="'Segoe UI', Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="0.8" fill="#a8a49b">LOWEST TOTAL</text>
+          <text x="14" y="46" font-family="Consolas, monospace" font-size="16" font-weight="700" fill="#f8f7f2">FREE SHIPPING</text>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>
